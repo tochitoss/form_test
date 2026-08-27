@@ -1,189 +1,140 @@
-// src/Dashboard.jsx
-import { useEffect, useState } from 'react';
+// src/Apply.jsx
+import { useState } from 'react';
 import { supabase } from '../supabaseClient';
-import { useNavigate, Link } from 'react-router-dom';
 
-export default function Dashboard() {
-  const [applicants, setApplicants] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [deletingId, setDeletingId] = useState(null);
-  const navigate = useNavigate();
+export default function Apply() {
+  // Form field state — keys match the applicants table columns exactly,
+  // so the object can be spread straight into the insert() call below
+  const [formData, setFormData] = useState({
+    name: '',
+    age: '',
+    gender: '',
+    location: '',
+    height: '',
+    contact_number: '', // new field, matches the column just added via ALTER TABLE
+    status: 'New' // default status for every new applicant
+  });
+  const [file, setFile] = useState(null);       // holds the selected resume/file object
+  const [uploadStatus, setUploadStatus] = useState(''); // user-facing status text
 
-  useEffect(() => {
-    let isMounted = true;
+  const handleUpload = async (e) => {
+    e.preventDefault();
+    if (!file) return setUploadStatus('Please select a file.');
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!session) navigate('/login');
-    });
+    setUploadStatus('Uploading...');
 
-    const checkAndFetchData = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        navigate('/login');
-        return;
-      }
+    // Prefix with a timestamp so two applicants uploading a file with the
+    // same name (e.g. "resume.pdf") never overwrite each other in storage
+    const filePath = `${Date.now()}_${file.name}`;
 
-      const { data, error } = await supabase
-        .from('applicants')
-        .select('*, job_positions ( job_title )');
-        
-      if (!isMounted) return;
-
-      if (error) {
-        setErrorMsg(error.message);
-      } else {
-        setApplicants(data || []);
-      }
-      setLoading(false);
-    };
-
-    checkAndFetchData();
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-    };
-  }, [navigate]);
-
-  const handleViewFile = async (filePath) => {
-    if (!filePath) return;
-
-    const { data, error } = await supabase.storage
+    // 1. Upload the file itself to the `resumes` storage bucket
+    const { error: uploadError } = await supabase.storage
       .from('resumes')
-      .createSignedUrl(filePath, 60);
+      .upload(filePath, file);
 
-    if (error) {
-      alert(`Could not open file: ${error.message}`);
-      return;
-    }
+    if (uploadError) return setUploadStatus('File upload failed: ' + uploadError.message);
 
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleDelete = async (app) => {
-    const confirmed = window.confirm(
-      `Delete ${app.name || 'this applicant'}? This action cannot be undone.`
-    );
-    if (!confirmed) return;
-
-    setDeletingId(app.id);
-
-    if (app.file_path) {
-      const { error: storageError } = await supabase.storage
-        .from('resumes')
-        .remove([app.file_path]);
-
-      if (storageError) {
-        alert(`Could not delete file: ${storageError.message}`);
-        setDeletingId(null);
-        return;
-      }
-    }
-
-    const { error: dbError, count } = await supabase
+    // 2. Insert the form data + file reference into the `applicants` table.
+    //    age/height are cast to integers since the DB columns expect INTEGER,
+    //    while contact_number stays a string (TEXT) to preserve formatting
+    //    like leading zeros or a "+" country code.
+    const { error: dbError } = await supabase
       .from('applicants')
-      .delete({ count: 'exact' })
-      .eq('id', app.id);
+      .insert([{
+        name: formData.name,
+        age: parseInt(formData.age),
+        gender: formData.gender,
+        location: formData.location,
+        height: parseInt(formData.height),
+        contact_number: formData.contact_number,
+        status: formData.status,
+        file_path: filePath
+      }]);
 
     if (dbError) {
-      alert(`Could not delete applicant: ${dbError.message}`);
-    } else if (count === 0) {
-      alert('Delete failed. Verify that the DELETE policy is enabled on the applicants table.');
+      setUploadStatus('Data save failed: ' + dbError.message);
     } else {
-      setApplicants((prev) => prev.filter((item) => item.id !== app.id));
+      setUploadStatus('Application submitted successfully!');
+      // Reset the form back to its initial empty state
+      setFormData({ name: '', age: '', gender: '', location: '', height: '', contact_number: '', status: 'New' });
+      setFile(null);
     }
-
-    setDeletingId(null);
   };
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate('/login');
-  };
-
-  if (loading) {
-    return <div style={{ padding: '20px' }}>Loading applicant data...</div>;
-  }
 
   return (
     <div style={{ padding: '20px' }}>
-      {/* Top Header / Navigation Bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <Link to="/jobs" style={{ padding: '8px 12px', background: '#f0f0f0', borderRadius: '4px', textDecoration: 'none', color: '#333' }}>
-            🌐 View Public Job Board
-          </Link>
-          <Link to="/clients" style={{ padding: '8px 12px', background: '#0070f3', color: '#fff', borderRadius: '4px', textDecoration: 'none' }}>
-            ⚙️ Manage Clients & Jobs
-          </Link>
-        </div>
-        <button onClick={handleLogout} style={{ padding: '8px 16px', cursor: 'pointer' }}>
-          Logout
-        </button>
-      </div>
+      <h2>Job Application Form</h2>
+      <form onSubmit={handleUpload} style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '300px' }}>
+        {/* Name field */}
+        <input
+          type="text"
+          placeholder="Full Name"
+          value={formData.name}
+          onChange={e => setFormData({ ...formData, name: e.target.value })}
+          required
+        />
 
-      <h2>Applicant Screening</h2>
+        {/* Age field — numeric input, parsed to int on submit */}
+        <input
+          type="number"
+          placeholder="Age"
+          value={formData.age}
+          onChange={e => setFormData({ ...formData, age: e.target.value })}
+          required
+        />
 
-      {errorMsg && <p style={{ color: 'red' }}>Error loading data: {errorMsg}</p>}
+        {/* Gender dropdown */}
+        <select
+          value={formData.gender}
+          onChange={e => setFormData({ ...formData, gender: e.target.value })}
+          required
+        >
+          <option value="">Select Gender</option>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+          <option value="Other">Other</option>
+        </select>
 
-      <table border="1" cellPadding="10" style={{ width: '100%', textAlign: 'left', marginTop: '10px', borderCollapse: 'collapse' }}>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Age</th>
-            <th>Gender</th>
-            <th>Location</th>
-            <th>Height (cm)</th>
-            <th>Applied For</th>
-            <th>Contact#</th>
-            <th>Status</th>
-            <th>Resume / File</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {applicants.length === 0 ? (
-            <tr>
-              <td colSpan="9" style={{ textAlign: 'center' }}>No applicants found.</td>
-            </tr>
-          ) : (
-            applicants.map((app) => (
-              <tr key={app.id}>
-                <td>{app.name || 'N/A'}</td>
-                <td>{app.age || 'N/A'}</td>
-                <td>{app.gender || 'N/A'}</td>
-                <td>{app.location || 'N/A'}</td>
-                <td>{app.height || 'N/A'}</td>
-                <td>{app.job_positions?.job_title || 'General / N/A'}</td>
-                <td>{app.contact_number || 'N/A'}</td>
-                <td>{app.status || 'N/A'}</td>
-                <td>
-                   {app.file_path ? (
-                    <button
-                      onClick={() => handleViewFile(app.file_path)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      View File
-                    </button>
-                  ) : (
-                    'No File'
-                  )}
-                </td>
-                <td>
-                  <button
-                    onClick={() => handleDelete(app)}
-                    disabled={deletingId === app.id}
-                    style={{ cursor: 'pointer', color: 'red' }}
-                  >
-                    {deletingId === app.id ? 'Deleting...' : 'Delete'}
-                  </button>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+        {/* Location field */}
+        <input
+          type="text"
+          placeholder="Location (City, State)"
+          value={formData.location}
+          onChange={e => setFormData({ ...formData, location: e.target.value })}
+          required
+        />
+
+        {/* Height field — numeric input, parsed to int on submit (assumes cm) */}
+        <input
+          type="number"
+          placeholder="Height (in cm)"
+          value={formData.height}
+          onChange={e => setFormData({ ...formData, height: e.target.value })}
+          required
+        />
+
+        {/* Contact number field — new. type="tel" gives mobile users a numeric
+            keypad, but the value is still stored as plain text so formatting
+            like "+" or leading zeros is preserved */}
+        <input
+          type="tel"
+          placeholder="Contact Number"
+          value={formData.contact_number}
+          onChange={e => setFormData({ ...formData, contact_number: e.target.value })}
+          required
+        />
+
+        {/* File upload — accepts pdf, docx, or any image type */}
+        <input
+          type="file"
+          accept=".pdf,.docx,image/*"
+          onChange={e => setFile(e.target.files[0])}
+          required
+        />
+
+        <button type="submit">Submit Application</button>
+      </form>
+      <p>{uploadStatus}</p>
     </div>
   );
 }
