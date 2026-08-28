@@ -1,0 +1,23 @@
+# Dependencies & Virtual Environments (Mabibigat)
+node_modules/
+dist/
+build/
+Backend/venv/
+Backend/__pycache__/
+*.pyc
+
+# Sensitive Environment Variables (API Keys & Credentials)
+.env
+.env.local
+.env.*.local
+Backend/.env
+
+# Uploaded Files & Resumes (Privacy & Security)
+Backend/uploads/*
+!Backend/uploads/.gitkeep
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
