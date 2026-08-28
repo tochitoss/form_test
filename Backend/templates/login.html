@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HR Scanner - Login</title>
+</head>
+<body>
+
+<h1>Login</h1>
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    <ul>
+    {% for message in messages %}
+      <li style="color: red;">{{ message }}</li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+{% endwith %}
+
+<form action="/login" method="POST">
+    <div>
+        <label>Username:</label>
+        <input type="text" name="username" required>
+    </div>
+    <br>
+    <div>
+        <label>Password:</label>
+        <input type="password" name="password" required>
+    </div>
+    <br>
+    <button type="submit">Login</button>
+</form>
+
+</body>
+</html>

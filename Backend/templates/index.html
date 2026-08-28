@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HR Scanner</title>
+</head>
+<body>
+
+<!-- LOGOUT BUTTON (Top Right) -->
+<div style="text-align: left; padding: 10px;">
+    <a href="/logout">
+        <button type="button">Logout</button>
+    </a>
+</div>
+
+<h1>HR Applicant Scanner</h1>
+
+<form action="/upload" method="POST" enctype="multipart/form-data">
+
+    <input type="file" name="file" required>
+
+    <button type="submit">
+        Upload
+    </button>
+
+</form>
+
+{% if result %}
+
+<h2>Applicant Information</h2>
+
+<p><b>Name:</b> {{ result.name }}</p>
+<p><b>Age:</b> {{ result.age }}</p>
+<p><b>Gender:</b> {{ result.gender }}</p>
+<p><b>Location:</b> {{ result.location }}</p>
+<p><b>Height:</b> {{ result.height }}</p>
+<p><b>Contact Number:</b> {{ result.contact_number }}</p>
+<p><b>Status:</b> {{ result.status }}</p>
+
+{% endif %}
+
+</body>
+</html>
